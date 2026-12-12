@@ -2397,3 +2397,52 @@ document.addEventListener('DOMContentLoaded', () => {
   }, 60000);
 });
 // build: ontime + btbd modules
+
+
+// ===== Vá 12/12/2026: Tăng cường Lấy mất số từ 10/09/2026 =====
+// Nguyên nhân: từ ~10/09 cột "Date" trên tab "Tải tăng cường Lấy" bỏ trống, Timestamp đổi sang dd/mm/yyyy
+// -> r.dateClean = null -> cả reinfDateOf (bảng tổng hợp) lẫn period.js (Chi tiết theo kỳ) bỏ 3.685 dòng.
+// Cách vá: dòng nào thiếu dateClean thì điền từ "Ngày mong muốn" (dd/mm HH:MM), suy năm sao cho không vượt hôm nay + 60 ngày.
+(function () {
+  function layDuLieu() {
+    try { if (typeof DATA !== 'undefined' && DATA) return DATA; } catch (e) {}
+    return window.DATA;
+  }
+  function dienNgayTangCuong() {
+    var D = layDuLieu();
+    var R = D && D.reinforcement;
+    if (!Array.isArray(R)) return 0;
+    var n = 0, now = new Date();
+    for (var i = 0; i < R.length; i++) {
+      var r = R[i];
+      if (!r || r.dateClean) continue;
+      var s = String(r.requestDate || '').trim();
+      var m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+      if (!m) continue;
+      var d = +m[1], mo = +m[2];
+      if (!(d >= 1 && d <= 31 && mo >= 1 && mo <= 12)) continue;
+      var y;
+      if (m[3]) { y = +m[3]; if (y < 100) y += 2000; }
+      else { y = now.getFullYear(); if (new Date(y, mo - 1, d) - now > 60 * 864e5) y--; }
+      r.dateClean = mo + '/' + d + '/' + y;
+      n++;
+    }
+    return n;
+  }
+  window.dienNgayTangCuong = dienNgayTangCuong;
+
+  if (typeof renderReinforcement === 'function') {
+    var _goc = renderReinforcement;
+    renderReinforcement = function () { dienNgayTangCuong(); return _goc.apply(this, arguments); };
+  }
+  window.addEventListener('load', function () {
+    if (typeof refreshPeriodBlocks === 'function') {
+      var _gocP = refreshPeriodBlocks;
+      refreshPeriodBlocks = function () { dienNgayTangCuong(); return _gocP.apply(this, arguments); };
+    }
+    if (dienNgayTangCuong() > 0) {
+      try { renderReinforcement(); } catch (e) {}
+      try { refreshPeriodBlocks(); } catch (e) {}
+    }
+  });
+})();
